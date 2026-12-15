@@ -537,6 +537,29 @@ class DecodersAreWhatWasInstalled(unittest.TestCase):
         zverify.check()                       # raises if anything differs
 
 
+@unittest.skipUnless(shutil.which("ffmpeg") and __import__("importlib.util").util.find_spec("PIL"),
+                     "ffmpeg and Pillow decode the picture")
+class CameraOrientation(unittest.TestCase):
+    """a phone photo carries an orientation tag (EXIF 0x0112). Both decoders turn it upright, so they agree and the copy
+    is the right way up (a real iPhone photo was refused before both did)"""
+    def test_a_rotated_photo_is_shown_upright(self):
+        from PIL import Image
+        im = Image.new("RGB", (64, 32), (200, 30, 30))
+        for x in range(32):
+            for y in range(32):
+                im.putpixel((x, y), (30, 30, 200))
+        exif = Image.Exif(); exif[0x0112] = 6
+        buf = io.BytesIO(); im.save(buf, "JPEG", quality=95, exif=exif.tobytes())
+        d = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, d)
+        src = os.path.join(d, "photo.jpg")
+        with open(src, "wb") as f:
+            f.write(buf.getvalue())
+        with mock.patch.object(zsandbox, "run", direct_run):
+            r = zdisarm.disarm(src, d, name="photo.jpg")
+        w, h = struct.unpack(">II", open(r["path"], "rb").read()[16:24])
+        self.assertEqual((w, h), (32, 64))
+
+
 class ViewerDecides(unittest.TestCase):
     """ZENOS Viewer: one decision for every file; a file from outside is shown only rebuilt, or refused"""
     def setUp(self):

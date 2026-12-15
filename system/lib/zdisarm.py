@@ -524,11 +524,12 @@ def _audio_argv(kind, demuxer=None):
 PIL_FORMAT = {"png": "PNG", "jpeg": "JPEG", "gif": "GIF", "webp": "WEBP", "bmp": "BMP", "tiff": "TIFF"}
 PIL_DECODE = r"""
 import sys
-from PIL import Image
+from PIL import Image, ImageOps
 fmt, side, px = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 Image.MAX_IMAGE_PIXELS = px
 im = Image.open("/work/in/f", formats=[fmt])
 im.seek(0)
+im = ImageOps.exif_transpose(im)        # the camera's orientation tag, as ffmpeg applies it
 im = im.convert("RGB")
 if im.width > side or im.height > side:
     im.thumbnail((side, side))

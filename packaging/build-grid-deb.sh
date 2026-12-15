@@ -43,6 +43,12 @@ rm -rf "$B/formal"; mkdir -p "$B/formal"
 ( cd "$B/formal" && PATH="$(dirname "$LAKE"):$PATH" "$LAKE" build )
 install -m 755 "$B/formal/.lake/build/bin/zenos-decide" "$G/audit/zenos-decide"
 
+echo "== Clean Copy for servers (rebuilds files from outside in a sandbox before anything else reads them)"
+mkdir -p "$G/cleancopy"
+install -m 755 "$SRC/system/sbin/zenos_cleancopy.py" "$G/cleancopy/"
+install -m 644 "$SRC/system/lib/zdisarm.py" "$SRC/system/lib/zsandbox.py" "$SRC/system/lib/zverify.py" \
+    "$SRC/system/lib/ztls.py" "$G/cleancopy/"
+
 echo "== services (each starts only once its /etc/zenos/*.json exists)"
 mkdir -p "$P/lib/systemd/system"
 install -m 644 "$SRC"/packaging/grid/*.service "$P/lib/systemd/system/"
@@ -69,6 +75,8 @@ Architecture: amd64
 Installed-Size: $SIZE
 Maintainer: The ZENOS Authors <zenos-authors@users.noreply.invalid>
 Depends: nodejs (>= 20), python3 (>= 3.11), python3-cryptography
+Recommends: bubblewrap, runsc, ffmpeg, python3-pil, libreoffice-writer, libreoffice-calc, libreoffice-impress, python3-gi, python3-gi-cairo, gir1.2-poppler-0.18,
+ tesseract-ocr, tesseract-ocr-eng, tesseract-ocr-jpn
 Description: ZENOS grid servers: storage node, bootstrap, audit node, key service, data peers (Developer Preview)
  Servers for a ZENOS grid, run by each party outside the PCs: a storage node keeps
  encrypted, erasure-coded shards and serves them only to certified PCs cleared for
@@ -77,7 +85,8 @@ Description: ZENOS grid servers: storage node, bootstrap, audit node, key servic
  audit nodes, so a rewritten or forked history is caught; the key service holds the
  keys of sealed files and releases one file's key at a time to a healthy PC;
  the data peers keep server programs' records with no plaintext and no key at
- rest (ZENOS Data).
+ rest (ZENOS Data); Clean Copy rebuilds files from outside in a sandbox for
+ servers and for gateways in front of phones (usr/share/zenos-grid/cleancopy).
  .
  This is a proof of concept and not yet safe for real classified data.
 EOF

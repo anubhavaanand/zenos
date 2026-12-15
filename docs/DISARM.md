@@ -1,4 +1,6 @@
-# Disarm: no file from outside is parsed where it could do harm
+# Clean Copy: no file from outside is parsed where it could do harm
+
+ZENOS calls this design Clean Copy. In the code it is "disarm" (`system/lib/zdisarm.py`).
 
 ## The threat
 
@@ -75,6 +77,29 @@ was not opened. A refusal says why in English, with one button per language
 The office editors' file pickers (`core/bin/zenos-webview.py`) also get only rebuilt copies of files from outside,
 and the media library imports only rebuilt copies. Video thumbnails are not made from files from outside.
 
+## Clean Copy for servers
+
+The same rebuilding runs as a small service for servers, mail and messaging gateways and upload forms
+(`system/sbin/zenos_cleancopy.py`), so that files are rebuilt before the web application, the search index, the
+thumbnailer or the phones they are delivered to read them. Phones cannot run Clean Copy themselves (iOS and Android
+decide how a file is read on the phone); a gateway in front of them can make sure only rebuilt copies reach them.
+
+    zenos_cleancopy.py --new-token /etc/zenos/cleancopy.token
+    zenos_cleancopy.py serve --token-file /etc/zenos/cleancopy.token --host 0.0.0.0 --cert C --key K
+    curl -H "Authorization: Bearer $TOKEN" --data-binary @report.pdf \
+         "https://cleancopy.example:8743/v1/clean?name=report.pdf" -o report.clean.pdf
+
+One file per request. The answer is the rebuilt copy (200), or a refusal with its reason (422) and nothing passed on.
+A ZIP comes back as a new ZIP of rebuilt files with `clean-copy.json` listing what was left out. `&edit=1` asks for an
+editable Word, Excel or PowerPoint file instead of page pictures. Without `--cert` the service listens on 127.0.0.1
+only; with it, TLS 1.3 with X25519MLKEM768. The upload is kept in a private temporary folder and removed when the answer
+is sent; the log holds one line per request with the file's SHA-256, size, kind, result and time, never its content.
+It runs at most `--jobs` files at once (2 by default) and answers 503 to the rest.
+
+What it does not cover: files a phone's own apps read on arrival (iMessage, for one) never pass a gateway. For people
+who may be targeted, Apple's Lockdown Mode blocks most message attachments
+([Apple](https://support.apple.com/en-us/105120)).
+
 ## The browser engine and the desktop search
 
 Two more places read files from outside with nobody choosing to open them:
@@ -133,6 +158,7 @@ This set-up is described here; ZENOS does not yet ship the transfer and the seco
 
 ## Files
 
+- `system/sbin/zenos_cleancopy.py`: Clean Copy for servers; `tests/test_cleancopy.py`.
 - `system/lib/zdisarm.py`: the format check, the cages' jobs, the checks of what comes out, the writers, `decide()`.
 - `system/lib/zsandbox.py`: bubblewrap and gVisor (`vm=True`).
 - `system/lib/zverify.py`: decoders against their packages.
