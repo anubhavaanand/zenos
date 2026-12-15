@@ -10,6 +10,7 @@
 - Open-time network cut (L4+): /usr/local/sbin/zenos_openguard.py
 - Sensor liveness (dead-man's switch): /usr/local/sbin/zenos_heartbeat.py
 - Inbound firewall: /usr/local/sbin/zenos-firewall
+- Disarm of outside pictures and PDFs (sniff by bytes, decode in the sandbox, rewrite from pixels): /usr/lib/zenos/zdisarm.py (docs/DISARM.md). Messages, the PDF and Images apps and cloud storage call it; no viewer parses an outside file itself.
 
 ## iptables chain map (three separate chains, never overlap)
 - ZENOS_IN   : inbound. Owner: zenos-firewall. lo RETURN; ESTABLISHED,RELATED RETURN; new non-lo DROP.

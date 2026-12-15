@@ -195,7 +195,7 @@ function select(id){selId=id;document.querySelectorAll('.obj').forEach(e=>e.clas
 $('fsize').onchange=()=>{const o=doc&&doc.objs.find(q=>q.id===selId);if(o&&o.type==='text'){snap();o.size=+$('fsize').value;renderObjs();}};
 $('color').oninput=()=>{const o=doc&&doc.objs.find(q=>q.id===selId);if(o&&o.color){o.color=$('color').value;renderObjs();}};
 async function pickImage(){if(!doc){toast('Create or open a PDF first.');return;}const r=await Z.call('open',{title:'Insert image',filters:[{name:'Images',patterns:['*.png','*.jpg','*.jpeg']}]});if(!r||!r[0])return;
- const f=r[0];const b64=await Z.call('read',{path:f.path});const mime=/\.png$/i.test(f.name)?'image/png':'image/jpeg';const data=`data:${mime};base64,${b64}`;
+ const f=r[0];const b64=await Z.call('read',{path:f.path});const mime=(f.disarmed||/\.png$/i.test(f.name))?'image/png':'image/jpeg';const data=`data:${mime};base64,${b64}`;
  const im=new Image();im.onload=()=>{snap();const pi=curPage(),p=doc.pages[pi];let w=Math.min(p.w*.6,im.naturalWidth*.75),h=w*im.naturalHeight/im.naturalWidth;
   const o={id:nextId++,type:'img',page:pi,x:(p.w-w)/2,y:Math.max(40,(p.h-h)/3),w,h,data,mime};doc.objs.push(o);renderObjs();select(o.id);setTool('sel');};im.src=data;}
 // signature pad

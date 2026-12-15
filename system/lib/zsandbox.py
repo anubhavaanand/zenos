@@ -94,9 +94,10 @@ def bwrap():
     return shutil.which("bwrap")
 
 
-def run(argv, inputs=None, out_dir=None, timeout=120, stdin=None, text=True):
-    """run argv in the sandbox. inputs: {name inside /work/in: real path}. Returns CompletedProcess (text, or bytes
-    with text=False)."""
+def run(argv, inputs=None, out_dir=None, timeout=120, stdin=None, text=True, mem=None):
+    """run argv in the sandbox. inputs: {name inside /work/in: real path}. mem: a lower memory cap than MEM_BYTES.
+    Returns CompletedProcess (text, or bytes with text=False)."""
+    mem_cap = min(int(mem), MEM_BYTES) if mem else MEM_BYTES
     bw = bwrap()
     if not bw:
         raise Unavailable("bubblewrap is not installed")
@@ -132,7 +133,7 @@ def run(argv, inputs=None, out_dir=None, timeout=120, stdin=None, text=True):
         cpu = int(timeout) + 5 if timeout else 3600
 
         def limits():
-            for what, n in ((resource.RLIMIT_AS, MEM_BYTES), (resource.RLIMIT_FSIZE, FILE_BYTES),
+            for what, n in ((resource.RLIMIT_AS, mem_cap), (resource.RLIMIT_FSIZE, FILE_BYTES),
                             (resource.RLIMIT_CPU, cpu), (resource.RLIMIT_NPROC, procs), (resource.RLIMIT_CORE, 0)):
                 soft, hard = resource.getrlimit(what)
                 n = n if hard == resource.RLIM_INFINITY else min(n, hard)

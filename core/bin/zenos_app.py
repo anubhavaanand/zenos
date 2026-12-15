@@ -52,14 +52,55 @@ def sealed_block(path):
     return None
 
 
+# A picture or PDF that came from outside (a download, a removable drive, a received attachment) is never handed to
+# WebKit or pdf.js as it came: the page gets a zenos-safe: URL, and the copy behind it is decoded in the sandbox and
+# rewritten from bare pixels (system/lib/zdisarm.py, docs/DISARM.md). Sealed files are ZENOS's own and open as they are.
+import zdisarm
+SAFE_SCHEME = "zenos-safe"
+SAFE_CACHE = "/dev/shm/zenos-%d/safe" % os.getuid()
+
+
+def needs_disarm(p):
+    return not SEALED_LEVEL and zdisarm.wants_disarm(p, HOME)
+
+
 def finfo(p):
     try:
         st = os.stat(p)
         size, mtime = st.st_size, int(st.st_mtime)
     except Exception:
         size, mtime = 0, 0
-    return {"path": p, "url": GLib.filename_to_uri(p, None), "name": os.path.basename(p), "size": size,
-            "dir": os.path.dirname(p), "mtime": mtime}
+    if needs_disarm(p):
+        from urllib.parse import quote
+        url, disarmed = SAFE_SCHEME + "://" + quote(p), True
+    else:
+        url, disarmed = GLib.filename_to_uri(p, None), False
+    return {"path": p, "url": url, "name": os.path.basename(p), "size": size,
+            "dir": os.path.dirname(p), "mtime": mtime, "disarmed": disarmed}
+
+
+def serve_safe(request):
+    """answer a zenos-safe: request with the disarmed copy (decoded in the sandbox off the UI thread)"""
+    from urllib.parse import unquote
+    from gi.repository import Gio
+    try:
+        p = safe_path(unquote(request.get_path() or ""))
+    except PermissionError as e:
+        request.finish_error(GLib.Error.new_literal(Gio.io_error_quark(), str(e), int(Gio.IOErrorEnum.PERMISSION_DENIED)))
+        return
+
+    def work():
+        try:
+            data, mime = zdisarm.cached(p, SAFE_CACHE)
+            def ok():
+                request.finish(Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(data)), len(data), mime)
+                return False
+            GLib.idle_add(ok)
+        except Exception as e:
+            msg = "Not shown, because it could not be made safe: %s" % e
+            GLib.idle_add(lambda: (request.finish_error(GLib.Error.new_literal(
+                Gio.io_error_quark(), msg, int(Gio.IOErrorEnum.FAILED))), False)[1])
+    threading.Thread(target=work, daemon=True).start()
 
 
 # What the page may name as a file. The page is the app's own HTML, but it shows files from anywhere, so a path it
@@ -123,6 +164,11 @@ class App(Gtk.Window):
                 "if (navigator.clipboard) { const no = () => Promise.reject(new DOMException('Copying out of this sealed file is not allowed.', 'NotAllowedError'));"
                 " try { Object.defineProperty(navigator.clipboard, 'writeText', {value: no}); Object.defineProperty(navigator.clipboard, 'write', {value: no}); } catch (e) {} }",
                 WebKit2.UserContentInjectedFrames.ALL_FRAMES, WebKit2.UserScriptInjectionTime.START, None, None))
+        ctx = WebKit2.WebContext.get_default()
+        ctx.register_uri_scheme(SAFE_SCHEME, serve_safe)
+        sm = ctx.get_security_manager()
+        sm.register_uri_scheme_as_cors_enabled(SAFE_SCHEME)       # pdf.js fetch()es the URL
+        sm.register_uri_scheme_as_secure(SAFE_SCHEME)
         self.view = WebKit2.WebView.new_with_user_content_manager(ucm)
         if SEALED >= 3:     # and no right-click "Copy Image" / "Save Image As"
             self.view.connect("context-menu", lambda *a: True)
@@ -279,6 +325,8 @@ class App(Gtk.Window):
         return [finfo(p) for p in paths]
 
     def cmd_read(self, a):
+        if needs_disarm(a["path"]):           # a file from outside: only its disarmed copy reaches the page
+            return base64.b64encode(zdisarm.cached(a["path"], SAFE_CACHE)[0]).decode()
         with open(a["path"], "rb") as f:
             return base64.b64encode(f.read()).decode()
 

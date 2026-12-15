@@ -446,6 +446,7 @@ async function ingest(fromAcc, m) {
       if (m.level > PEOPLE[ACC].level) { audit("msg-dropped", { from: e.from, level: m.level }); return; }
       if (!TSHAPE.test(m.t || "")) m.t = stamp();
       if (m.att) m.att = await openAttachment(m.att, m.level);
+      if (m.att && !m.att.error && disarmable(m.att)) disarmed(m.att);   // start now, in the sandbox; the page waits for it
       hist.push({ scope: m.ch ? "channel" : "dm", ch: m.ch || null, peer: m.ch ? ("#" + m.ch) : e.from,
                   from: e.from, dir: "in", text: m.text, level: m.level, t: m.t, thread: m.thread || null, id: m.id || null,
                   kind: m.kind || "msg", target: m.target || null, emoji: m.emoji || null, on: m.on !== false, att: m.att || null, ev: m.ev || null, status: m.status || null, cancel: !!m.cancel });
@@ -620,6 +621,29 @@ async function openAttachment(a, level) {
     const why = /authenticate|fingerprint/.test(raw) ? "it was altered on the way, so it was refused" : raw;
     audit("msg-attachment-failed", { error: raw.slice(0, 80) }); return { ...pubAtt(a), error: why };
   }
+}
+// ---------- disarm (docs/DISARM.md): a received image or PDF is decoded only inside the sandbox, and what the page
+// draws is a copy ZENOS wrote from bare pixels. The real format comes from the bytes (a PDF named .gif is refused).
+const ZDISARM = ["/usr/local/lib/zenos/zdisarm.py", "/usr/lib/zenos/zdisarm.py", path.join(__dirname, "..", "system", "lib", "zdisarm.py")]
+  .find((p) => fs.existsSync(p));
+const disarmable = (a) => /^(image\/|application\/pdf$)/i.test(a.mime || "") || /\.(png|jpe?g|jpe|jfif|gif|webp|bmp|tiff?|pdf|svgz?|avif|heic|heif|jxl)$/i.test(a.name || "");
+const disarming = new Map();
+function disarmed(a) {
+  const sha = a.sha256, dir = path.join(ATT, "safe", sha), rec = path.join(dir, "result.json");
+  try { const r = JSON.parse(fs.readFileSync(rec, "utf8")); if (r.ok ? fs.existsSync(r.path) : r.error) return Promise.resolve(r); } catch {}
+  if (disarming.has(sha)) return disarming.get(sha);
+  const p = new Promise((resolve) => {
+    const done = (r) => { try { fs.writeFileSync(rec, JSON.stringify(r), { mode: 0o600 }); } catch {} disarming.delete(sha);
+      audit(r.ok ? "msg-attachment-disarmed" : "msg-attachment-refused", r.ok ? { sha256: sha, kind: r.kind } : { sha256: sha, error: String(r.error).slice(0, 120) }); resolve(r); };
+    if (!ZDISARM) return done({ ok: false, error: "the disarm program is not installed" });
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    execFile("python3", ["-I", ZDISARM, path.join(ATT, sha), dir, "--mime", String(a.mime || ""), "--name", String(a.name || "")],
+      { timeout: 240000, maxBuffer: 1 << 16 }, (err, out) => {
+        let r = null; try { r = JSON.parse(String(out).trim().split("\n").pop()); } catch {}
+        done(r && typeof r.ok === "boolean" ? r : { ok: false, error: err ? "the decoder was stopped" : "no answer" });
+      });
+  });
+  disarming.set(sha, p); return p;
 }
 // ---------- release requests: when the root guard stops this PC, the request goes to the officers' own devices.
 // Each officer signs on their own device with a key that never leaves it (WebCrypto, non-extractable). This desk only
@@ -917,7 +941,17 @@ async function handle(req, res, remote) {
       const m = hist.find((x) => x.att && x.att.sha256 === sha);
       if (!/^[0-9a-f]{64}$/.test(sha) || !m || !fs.existsSync(path.join(ATT, sha))) return json(res, 404, { error: "not found" });
       if (remote && !official(req) && m.level > 2) return json(res, 403, { error: "Open on a government-issued device." });
-      const inline = SAFE_INLINE.includes(m.att.mime);
+      if (m.dir !== "out" && disarmable(m.att) && !u.searchParams.has("original")) {
+        const r = await disarmed(m.att);
+        if (!r.ok) return json(res, 415, { error: "Not shown, because it could not be made safe: " + r.error });
+        const safeName = String(m.att.name || "file").replace(/\.[A-Za-z0-9]{1,5}$/, "") + (r.mime === "application/pdf" ? ".safe.pdf" : ".safe.png");
+        res.writeHead(200, { "Content-Type": r.mime, "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'",
+          "Cache-Control": "private, max-age=3600", "X-Zenos-Disarmed": "1",
+          "Content-Disposition": `${u.searchParams.has("dl") ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(safeName)}` });
+        return res.end(fs.readFileSync(r.path));
+      }
+      // the original of a received file only as a download, never drawn here (?original&dl)
+      const inline = SAFE_INLINE.includes(m.att.mime) && (m.dir === "out" || !disarmable(m.att));
       res.writeHead(200, { "Content-Type": inline ? m.att.mime : "application/octet-stream", "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'", "Cache-Control": "private, max-age=3600",
         "Content-Disposition": `${inline && !u.searchParams.has("dl") ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(m.att.name)}` });

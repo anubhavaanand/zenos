@@ -234,17 +234,23 @@ class _H(BaseHTTPRequestHandler):
         if tok not in _tokens:
             self.send_error(404); return
         acc_id, path = _tokens[tok]
+        guess = mimetypes.guess_type(path)[0]
+        disarm = method == "GET" and ((guess or "").startswith("image/") or guess == "application/pdf")
         try:
             a = get(acc_id)
-            r = _open(remote_request(a, path, method, self.headers.get("Range")), timeout=30)
+            # a picture or PDF is fetched whole (no Range), so only the disarmed copy can reach the page
+            r = _open(remote_request(a, path, method, None if disarm else self.headers.get("Range")), timeout=30)
             code = r.status
         except urllib.error.HTTPError as e:
             r, code = e, e.code
         except Exception:
             self.send_error(502); return
+        if disarm:
+            if code != 200:
+                self.send_error(502); return
+            return self._disarmed(r, path, method)
         self.send_response(code)
         # object stores often label everything "application/octet-stream"; trust the file extension then
-        guess = mimetypes.guess_type(path)[0]
         rt = r.headers.get("Content-Type") or ""
         if guess and (not rt or "octet-stream" in rt or rt.split("/")[0] != guess.split("/")[0]):
             rt = guess
@@ -265,6 +271,38 @@ class _H(BaseHTTPRequestHandler):
                     if not chunk:
                         break
                     self.wfile.write(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+    def _disarmed(self, r, path, method):
+        """a picture or PDF from cloud storage comes from outside: the page gets only the copy decoded in the sandbox
+        and rewritten from bare pixels (system/lib/zdisarm.py, docs/DISARM.md)"""
+        import tempfile
+        import zdisarm
+        name = path.split("/")[-1]
+        try:
+            data = r.read(zdisarm.MAX_INPUT + 1)
+            if len(data) > zdisarm.MAX_INPUT:
+                raise zdisarm.Refused("too large to disarm")
+            shm = "/dev/shm/zenos-%d" % os.getuid()
+            os.makedirs(shm, mode=0o700, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=shm) as d:
+                src = os.path.join(d, "in")
+                with open(src, "wb") as f:
+                    f.write(data)
+                res = zdisarm.disarm(src, d, name=name)
+                with open(res["path"], "rb") as f:
+                    body, ctype, code = f.read(), res["mime"], 200
+        except Exception as e:
+            body, ctype, code = ("Not shown, because it could not be made safe: %s" % e).encode(), "text/plain; charset=utf-8", 415
+        self.send_response(code)
+        for k, v in (("Content-Type", ctype), ("Content-Length", str(len(body))), ("Cache-Control", "no-store"),
+                     ("X-Content-Type-Options", "nosniff"), ("Access-Control-Allow-Origin", "*"), ("X-Zenos-Disarmed", "1")):
+            self.send_header(k, v)
+        self.end_headers()
+        if method == "GET":
+            try:
+                self.wfile.write(body)
             except (BrokenPipeError, ConnectionResetError):
                 pass
 
