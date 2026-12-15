@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Viewer
+Comment=Open any file safely: files from outside are rebuilt in a sandbox first
+Icon=/usr/share/zenos/icons/zenos-documents.svg
+Exec=/usr/share/zenos/bin/zenos-viewer.sh %f
+Categories=Utility;Viewer;
+StartupWMClass=index
+MimeType=image/png;image/jpeg;image/gif;image/webp;image/bmp;image/tiff;image/svg+xml;image/avif;image/heic;application/pdf;video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/ogg;video/mpeg;video/mp2t;audio/mpeg;audio/mp4;audio/x-m4a;audio/aac;audio/wav;audio/x-wav;audio/flac;audio/x-flac;audio/ogg;audio/opus;audio/aiff;audio/x-aiff;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/msword;application/vnd.ms-word.document.macroEnabled.12;application/vnd.oasis.opendocument.text;application/rtf;text/rtf;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.ms-excel;application/vnd.ms-excel.sheet.macroEnabled.12;application/vnd.oasis.opendocument.spreadsheet;text/csv;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.ms-powerpoint;application/vnd.ms-powerpoint.presentation.macroEnabled.12;application/vnd.oasis.opendocument.presentation;text/plain;text/markdown;application/zip;

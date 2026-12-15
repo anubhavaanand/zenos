@@ -8,6 +8,7 @@ for _lib in ("/usr/lib/zenos", "/usr/local/lib/zenos"):   # the ZENOS library: i
 import zdistrust
 import zenos_bookmarks as BM
 import zenos_picker
+import zwebsandbox
 import zenos_signin
 gi.require_version("Gtk", "3.0")
 gi.require_version("WebKit2", "4.1")
@@ -110,6 +111,7 @@ class Zenos(Gtk.Window):
         except Exception:
             dm = None
             ctx = WebKit2.WebContext.get_default()
+        zwebsandbox.on(ctx)                 # web processes in WebKit's sandbox (zwebsandbox.py)
         # keep sign-ins and site settings across restarts (WebKit keeps cookies in memory only
         # unless told where to store them); third-party cookies stay blocked and tracking prevention is on
         try:

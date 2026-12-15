@@ -11,6 +11,8 @@ import os, json, gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("WebKit2", "4.1")
 from gi.repository import Gtk, WebKit2, Gdk, GLib
+import zwebsandbox
+zwebsandbox.on(read_only=[os.path.dirname(os.path.dirname(os.path.abspath(__file__)))])   # the program files
 
 HOME = os.path.expanduser("~")
 HTML = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "shell", "picker.html")

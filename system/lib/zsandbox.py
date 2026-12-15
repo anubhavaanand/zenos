@@ -94,10 +94,12 @@ def bwrap():
     return shutil.which("bwrap")
 
 
-def run(argv, inputs=None, out_dir=None, timeout=120, stdin=None, text=True, mem=None):
+def run(argv, inputs=None, out_dir=None, timeout=120, stdin=None, text=True, mem=None, _stream=None, vm=False):
     """run argv in the sandbox. inputs: {name inside /work/in: real path}. mem: a lower memory cap than MEM_BYTES.
     Returns CompletedProcess (text, or bytes with text=False)."""
     mem_cap = min(int(mem), MEM_BYTES) if mem else MEM_BYTES
+    if vm and gvisor():                         # the stronger cage, for files from outside (see the end of this file)
+        return _run_gvisor(argv, inputs, out_dir, timeout, stdin, text, mem_cap, _stream)
     bw = bwrap()
     if not bw:
         raise Unavailable("bubblewrap is not installed")
@@ -138,6 +140,9 @@ def run(argv, inputs=None, out_dir=None, timeout=120, stdin=None, text=True, mem
                 soft, hard = resource.getrlimit(what)
                 n = n if hard == resource.RLIM_INFINITY else min(n, hard)
                 resource.setrlimit(what, (n, n if hard == resource.RLIM_INFINITY else hard))
+        if _stream is not None:                 # popen(): the caller reads stdout as it comes
+            return subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=_stream,
+                                    pass_fds=(fd,), preexec_fn=limits)
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
             data = stdin.encode() if (text and isinstance(stdin, str)) else stdin
             p = subprocess.run(args, input=data, stdout=out, stderr=err, timeout=timeout, pass_fds=(fd,),
@@ -148,6 +153,13 @@ def run(argv, inputs=None, out_dir=None, timeout=120, stdin=None, text=True, mem
                 b = f.read(OUTPUT_BYTES)
                 res.append(b.decode("utf-8", "replace") if text else b)
             return subprocess.CompletedProcess(args, p.returncode, res[0], res[1])
+
+
+def popen(argv, inputs=None, out_dir=None, timeout=None, mem=None, stderr=None, vm=False):
+    """start argv in the same sandbox as run(), with stdout a pipe read as it comes (a stream too large to keep, such
+    as video frames). timeout here is the CPU-time cap; the caller keeps its own clock, kills, and waits."""
+    return run(argv, inputs=inputs, out_dir=out_dir, timeout=timeout, mem=mem, vm=vm,
+               _stream=subprocess.DEVNULL if stderr is None else stderr)
 
 
 def _user_procs():
@@ -162,3 +174,114 @@ def _user_procs():
             except OSError:
                 pass
     return n
+
+
+# ---------- the stronger cage for files from outside: gVisor (runsc)
+#
+# With vm=True, run() and popen() put the program under gVisor's application kernel instead of bubblewrap when runsc
+# is installed. The program's system calls are then answered by gVisor's Sentry, not by this PC's kernel, so a bug in
+# the decoder that is then turned on the kernel meets gVisor first; to reach the PC the attacker needs a second hole,
+# in gVisor itself, and the Sentry may make only a small fixed set of host calls (gvisor.dev, Security Model). The
+# view is the same as bubblewrap's: an empty root with /usr, /etc and the /bin, /lib links read-only, /etc/zenos
+# hidden, /work/in read-only, /work/out writable, a private /tmp, no network. Without runsc (or with
+# ZENOS_SANDBOX=bwrap) bubblewrap is used as before.
+
+def gvisor():
+    if os.environ.get("ZENOS_SANDBOX") == "bwrap":
+        return None
+    return shutil.which("runsc")
+
+
+def _gvisor_bundle(argv, inputs, out_dir, mem_cap, timeout):
+    import json, uuid
+    d = tempfile.mkdtemp(prefix="zsandbox-gv-")
+    root = os.path.join(d, "rootfs")
+    for sub_ in ("", "work", "work/in", "work/out", "tmp", "proc", "etc"):
+        os.makedirs(os.path.join(root, sub_), exist_ok=True)
+    mounts = [{"destination": "/proc", "type": "proc", "source": "proc"},
+              {"destination": "/tmp", "type": "tmpfs", "source": "tmpfs", "options": ["size=%d" % TMP_BYTES]}]
+    for top in ("usr", "etc", "opt", "bin", "sbin", "lib", "lib32", "lib64", "libx32"):
+        p = "/" + top
+        if os.path.islink(p):
+            os.symlink(os.readlink(p), os.path.join(root, top))
+        elif os.path.isdir(p):
+            os.makedirs(os.path.join(root, top), exist_ok=True)
+            mounts.append({"destination": p, "type": "bind", "source": p, "options": ["rbind", "ro"]})
+    if os.path.isdir("/etc/zenos"):
+        mounts.append({"destination": "/etc/zenos", "type": "tmpfs", "source": "tmpfs", "options": ["size=4k"]})
+    for name, real in (inputs or {}).items():
+        if "/" in name or name in ("", ".", ".."):
+            raise ValueError("bad input name")
+        open(os.path.join(root, "work/in", name), "w").close()
+        mounts.append({"destination": "/work/in/" + name, "type": "bind", "source": os.path.realpath(real),
+                       "options": ["rbind", "ro"]})
+    if out_dir:
+        mounts.append({"destination": "/work/out", "type": "bind", "source": os.path.realpath(out_dir),
+                       "options": ["rbind", "rw"]})
+    cpu = int(timeout) + 5 if timeout else 3600
+    lim = lambda t, n: {"type": t, "hard": n, "soft": n}
+    spec = {"ociVersion": "1.0.0",
+            "process": {"user": {"uid": 0, "gid": 0}, "args": list(argv), "cwd": "/work", "noNewPrivileges": True,
+                        "env": ["PATH=/usr/bin:/bin", "HOME=/tmp", "LANG=C.UTF-8"],
+                        "rlimits": [lim("RLIMIT_AS", mem_cap), lim("RLIMIT_FSIZE", FILE_BYTES), lim("RLIMIT_CPU", cpu),
+                                    lim("RLIMIT_CORE", 0), lim("RLIMIT_NPROC", EXTRA_PROCS)]},
+            "root": {"path": root, "readonly": True}, "hostname": "zenos-sandbox", "mounts": mounts,
+            "linux": {"namespaces": [{"type": t} for t in ("pid", "ipc", "uts", "mount", "network")]}}
+    with open(os.path.join(d, "config.json"), "w") as f:
+        json.dump(spec, f)
+    os.mkdir(os.path.join(d, "state"))
+    cid = "z" + uuid.uuid4().hex[:16]
+    base = [gvisor(), "--rootless", "--network=none", "--ignore-cgroups", "--root=" + os.path.join(d, "state")]
+    return d, base, base + ["run", "--bundle", d, cid], cid
+
+
+def _gvisor_cleanup(d, base, cid):
+    for a in (["kill", cid, "KILL"], ["delete", "--force", cid]):
+        try:
+            subprocess.run(base + a, capture_output=True, timeout=20)
+        except Exception:
+            pass
+    shutil.rmtree(d, ignore_errors=True)
+
+
+class _GvisorProc:
+    """a running program under gVisor, with stdout a pipe; kill() and wait() also take the sandbox down"""
+    def __init__(self, d, base, cmd, cid, stderr):
+        self._d, self._base, self._cid = d, base, cid
+        self._p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=stderr)
+        self.stdout = self._p.stdout
+
+    def kill(self):
+        try:
+            subprocess.run(self._base + ["kill", self._cid, "KILL"], capture_output=True, timeout=20)
+        except Exception:
+            pass
+        self._p.kill()
+
+    def wait(self, timeout=None):
+        try:
+            return self._p.wait(timeout=timeout)
+        finally:
+            _gvisor_cleanup(self._d, self._base, self._cid)
+
+    @property
+    def returncode(self):
+        return self._p.returncode
+
+
+def _run_gvisor(argv, inputs, out_dir, timeout, stdin, text, mem_cap, stream):
+    d, base, cmd, cid = _gvisor_bundle(argv, inputs, out_dir, mem_cap, timeout)
+    if stream is not None:
+        return _GvisorProc(d, base, cmd, cid, stream)
+    try:
+        with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+            data = stdin.encode() if (text and isinstance(stdin, str)) else stdin
+            p = subprocess.run(cmd, input=data, stdout=out, stderr=err, timeout=timeout)
+            res = []
+            for f in (out, err):
+                f.seek(0)
+                b = f.read(OUTPUT_BYTES)
+                res.append(b.decode("utf-8", "replace") if text else b)
+            return subprocess.CompletedProcess(cmd, p.returncode, res[0], res[1])
+    finally:
+        _gvisor_cleanup(d, base, cid)

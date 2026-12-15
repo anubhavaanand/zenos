@@ -29,7 +29,8 @@ win.set_title(f'{title} · L{sealed} · {name}' if sealed else (f'{title} · {na
 win.set_default_size(1360, 860)
 
 if sealed:   # nothing of a sealed file may stay behind in caches or web storage on disk
-    view = WebKit2.WebView.new_with_context(WebKit2.WebContext.new_with_website_data_manager(WebKit2.WebsiteDataManager.new_ephemeral()))
+    import zwebsandbox
+    view = WebKit2.WebView.new_with_context(zwebsandbox.on(WebKit2.WebContext.new_with_website_data_manager(WebKit2.WebsiteDataManager.new_ephemeral())))
 else:
     view = WebKit2.WebView()
 st = view.get_settings()
@@ -231,6 +232,8 @@ def on_file_chooser(wv, request):
         multi = False
     paths = zenos_picker.open_files(win, 'Open', os.path.expanduser('~/Documents'), multiple=multi)
     if paths:
+        paths = safe_for_page(paths)
+    if paths:
         request.select_files(paths)
     else:
         request.cancel()
@@ -238,6 +241,35 @@ def on_file_chooser(wv, request):
 
 
 view.connect('run-file-chooser', on_file_chooser)
+
+
+# A file from outside (a download, a removable drive, a received attachment, a browser-marked file) reaches the page
+# only as a copy ZENOS wrote (system/lib/zdisarm.py, docs/DISARM.md): a document or a spreadsheet as a new file made
+# from its plain text or plain cell values, a picture, PDF, sound or video as a copy made from bare pixels and samples,
+# a text file as its plain characters. What cannot be made safe is not given to the page.
+SAFE_DIR = "/dev/shm/zenos-%d/page-safe" % os.getuid()
+
+
+def safe_for_page(paths):
+    import zdisarm
+    out = []
+    for p in paths:
+        if not zdisarm.from_outside(p):
+            out.append(p)
+            continue
+        n = os.path.basename(p)
+        try:
+            os.makedirs(SAFE_DIR, mode=0o700, exist_ok=True)
+            if n.lower().endswith(zdisarm.TEXT_EXT) and zdisarm.sniff_file(p) is None:
+                r = zdisarm.disarm_text(p, SAFE_DIR, name=n)
+            elif zdisarm.check(p, name=n) in zdisarm.OFFICE_KINDS:
+                r = zdisarm.disarm_for_editing(p, SAFE_DIR, name=n)
+            else:
+                r = zdisarm.disarm(p, SAFE_DIR, name=n)
+            out.append(r["path"])
+        except Exception as e:
+            tell('"%s" came from outside this PC and could not be made safe, so it was not opened.\n(%s)' % (n, e))
+    return out
 
 
 # --- native Save dialog for downloads (Save) ---

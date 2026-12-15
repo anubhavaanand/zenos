@@ -49,5 +49,11 @@ if [ "$1" = "configure" ]; then
     if ! grep -q '^# zenos: begin' /etc/xdg/kdeglobals 2>/dev/null; then
         printf '\n# zenos: begin (removed when the zenos package is removed)\n[KDE Action Restrictions][$i]\nshell_access=false\n# zenos: end\n' >> /etc/xdg/kdeglobals
     fi
+    # The desktop's file search (Baloo) reads every new file in the home folder on its own, Downloads included,
+    # with Exiv2 (pictures), Poppler (PDF), FFmpeg (video, audio) and the office and e-book extractors. A file from
+    # outside would be parsed with no one opening it (docs/DISARM.md). Indexing is turned off and locked ([$i]).
+    if ! grep -q '^# zenos: begin' /etc/xdg/baloofilerc 2>/dev/null; then
+        printf '\n# zenos: begin (removed when the zenos package is removed)\n[Basic Settings][$i]\nIndexing-Enabled=false\n# zenos: end\n' >> /etc/xdg/baloofilerc
+    fi
 fi
 exit 0

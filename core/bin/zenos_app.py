@@ -58,6 +58,12 @@ def sealed_block(path):
 import zdisarm
 SAFE_SCHEME = "zenos-safe"
 SAFE_CACHE = "/dev/shm/zenos-%d/safe" % os.getuid()
+try:                                                   # check the decoders against their packages in the background
+    import zverify
+    zverify.warm()
+except Exception:
+    pass
+SAFE_CACHE_VIDEO = os.path.join(HOME, ".cache/zenos/safe")      # disarmed videos are too large for RAM
 
 
 def needs_disarm(p):
@@ -91,9 +97,10 @@ def serve_safe(request):
 
     def work():
         try:
-            data, mime = zdisarm.cached(p, SAFE_CACHE)
+            video = zdisarm.sniff_file(p) in zdisarm.VIDEO_KINDS
+            c, mime = zdisarm.cached_path(p, SAFE_CACHE_VIDEO if video else SAFE_CACHE)
             def ok():
-                request.finish(Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(data)), len(data), mime)
+                request.finish(Gio.File.new_for_path(c).read(None), os.path.getsize(c), mime)
                 return False
             GLib.idle_add(ok)
         except Exception as e:
@@ -164,7 +171,7 @@ class App(Gtk.Window):
                 "if (navigator.clipboard) { const no = () => Promise.reject(new DOMException('Copying out of this sealed file is not allowed.', 'NotAllowedError'));"
                 " try { Object.defineProperty(navigator.clipboard, 'writeText', {value: no}); Object.defineProperty(navigator.clipboard, 'write', {value: no}); } catch (e) {} }",
                 WebKit2.UserContentInjectedFrames.ALL_FRAMES, WebKit2.UserScriptInjectionTime.START, None, None))
-        ctx = WebKit2.WebContext.get_default()
+        ctx = WebKit2.WebContext.get_default()     # sandboxed when zenos_picker was imported (zwebsandbox.py)
         ctx.register_uri_scheme(SAFE_SCHEME, serve_safe)
         sm = ctx.get_security_manager()
         sm.register_uri_scheme_as_cors_enabled(SAFE_SCHEME)       # pdf.js fetch()es the URL
@@ -382,6 +389,8 @@ class App(Gtk.Window):
 
     def cmd_thumb(self, a):
         # a still from 10% into a local video, taken with GStreamer (WebKit cannot read pixels back from its video sink)
+        if needs_disarm(a["path"]):              # a video from outside is never decoded here, not even for a still
+            return None
         gi.require_version("Gst", "1.0")
         from gi.repository import Gst
         Gst.init(None)
@@ -561,6 +570,17 @@ class App(Gtk.Window):
                 continue
             if os.path.dirname(os.path.abspath(p)).startswith(os.path.join(HOME, "Desktop")) or os.path.dirname(p) == dest:
                 out.append(finfo(p)); continue          # already in an L1 place: listed where it is
+            if needs_disarm(p):              # from outside: only the copy ZENOS rewrote goes into the library
+                import tempfile
+                try:
+                    with tempfile.TemporaryDirectory(dir=dest) as d:
+                        r = zdisarm.disarm(p, d, name=os.path.basename(p))
+                        t = st._free_name(os.path.join(dest, os.path.basename(r["path"])))
+                        os.replace(r["path"], t)
+                except (zdisarm.Refused, OSError):
+                    continue                 # what cannot be made safe is not added
+                out.append(finfo(t))
+                continue
             t = st._free_name(os.path.join(dest, os.path.basename(p)))
             shutil.copy2(p, t)
             out.append(finfo(t))
@@ -598,6 +618,83 @@ class App(Gtk.Window):
     def cmd_studio_ai(self, a):
         self._studio_on()
         return self._st().ai_video(a["image"], a.get("prompt", ""), a.get("seconds", 5), a.get("endpoint", ""), a.get("key", ""), a.get("model", ""))
+
+    # ---- ZENOS Viewer: one window that opens every kind of file, and decides whether to (zdisarm.decide) ----
+    def cmd_inspect(self, a):
+        p = safe_path(a["path"])
+        how, why = zdisarm.decide(p, HOME)
+        return {"how": how, "why": why, "outside": zdisarm.from_outside(p, HOME), "origin": zdisarm.origin(p, HOME),
+                "reason": zdisarm.reason(why) if how == "refuse" else None, "file": finfo(p)}
+
+    def cmd_viewer_text(self, a):
+        """the characters of a text file (a file from outside: its cleaned copy), or the plain text that came out
+        with a disarmed PDF or document"""
+        p = safe_path(a["path"])
+        if zdisarm.from_outside(p, HOME):
+            video = zdisarm.sniff_file(p) in zdisarm.VIDEO_KINDS
+            c, mime = zdisarm.cached_path(p, SAFE_CACHE_VIDEO if video else SAFE_CACHE)
+            if mime.startswith("text/"):
+                with open(c, encoding="utf-8") as f:
+                    return f.read(zdisarm.MAX_TEXT)
+            return zdisarm.cached_text(p, SAFE_CACHE)
+        if os.path.basename(p).lower().endswith(zdisarm.TEXT_EXT):
+            with open(p, "rb") as f:
+                return zdisarm.clean_text(f.read(zdisarm.MAX_TEXT))
+        return ""
+
+    def cmd_edit_copy(self, a):
+        """an editable copy of a document from outside, written by ZENOS into Documents, opened in the editor"""
+        p = safe_path(a["path"])
+        d = os.path.join(HOME, "Documents")
+        os.makedirs(d, exist_ok=True)
+        import tempfile
+        try:
+            with tempfile.TemporaryDirectory(dir=d) as t:
+                r = zdisarm.disarm_for_editing(p, t, name=os.path.basename(p))
+                base, ext = os.path.splitext(os.path.basename(p))
+                ext = os.path.splitext(r["path"])[1]
+                dst, i = os.path.join(d, base + " (safe copy)" + ext), 1
+                while os.path.exists(dst):
+                    dst, i = os.path.join(d, "%s (safe copy %d)%s" % (base, i, ext)), i + 1
+                os.replace(r["path"], dst)
+        except zdisarm.Refused as e:
+            return {"error": str(e)}
+        self._open_in(dst)
+        return finfo(dst)
+
+    def cmd_archive(self, a):
+        """a zip from outside: each file in it rebuilt on its own into a folder in Documents"""
+        p = safe_path(a["path"])
+        d = os.path.join(HOME, "Documents")
+        os.makedirs(d, exist_ok=True)
+        try:
+            r = zdisarm.disarm_archive(p, d, name=os.path.basename(p))
+        except zdisarm.Refused as e:
+            return {"error": str(e), "reason": zdisarm.reason(str(e))}
+        for e in r["entries"]:
+            if not e["ok"]:
+                e["reason"] = zdisarm.reason(e["why"])
+        return r
+
+    def cmd_open_in(self, a):
+        """a file of this PC that belongs to another ZENOS app (the office editors) is handed to it"""
+        p = safe_path(a["path"])
+        if zdisarm.from_outside(p, HOME):
+            return {"error": "A file from outside opens only in ZENOS Viewer."}
+        self._open_in(p)
+        return True
+
+    def _open_in(self, p):
+        import subprocess
+        b = os.path.dirname(os.path.abspath(__file__))
+        k = zdisarm.sniff_file(p)
+        app = {"image": "zenos-images.sh", "pdf": "zenos-pdf.sh", "video": "zenos-video.sh"}.get(
+            "image" if k in zdisarm.IMAGE_KINDS else "video" if k in zdisarm.VIDEO_KINDS else k or "")
+        if app:
+            cmd = [os.path.join(b, app), p]
+        else:
+            cmd = ["/usr/bin/zenos-office", p] if os.path.exists("/usr/bin/zenos-office") else [os.path.join(b, "zenos-docs.sh"), p]
+        subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def cmd_exists(self, a):
         return finfo(a["path"]) if os.path.isfile(a["path"]) else None

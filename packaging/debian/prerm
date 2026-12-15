@@ -10,5 +10,8 @@ if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
     if [ -f /etc/xdg/kdeglobals ]; then
         sed -i '/^# zenos: begin/,/^# zenos: end/d' /etc/xdg/kdeglobals || true
     fi
+    if [ -f /etc/xdg/baloofilerc ]; then
+        sed -i '/^# zenos: begin/,/^# zenos: end/d' /etc/xdg/baloofilerc || true
+    fi
 fi
 exit 0

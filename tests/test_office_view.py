@@ -92,8 +92,8 @@ class FileManager(unittest.TestCase):
         with open(os.path.join(root, "desktop", "skel", ".config", "mimeapps.list")) as f:
             apps = f.read()
         defaults = apps.split("[Default Applications]")[1].split("[Added Associations]")[0]
-        for m in mimes:
-            self.assertIn(m + "=zenos-office.desktop", defaults)
+        for m in mimes:      # ZENOS Viewer opens them first and decides; "Open in app" hands this PC's files to Office
+            self.assertIn(m + "=zenos-open.desktop", defaults)
 
 
 if __name__ == "__main__":

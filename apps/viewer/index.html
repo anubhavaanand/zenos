@@ -1,0 +1,150 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>ZENOS Viewer</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' zenos-safe: file:; img-src 'self' zenos-safe: file: data: blob:; media-src zenos-safe: file: blob:; script-src 'self' 'unsafe-inline' file:; style-src 'unsafe-inline'; connect-src zenos-safe: file:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Inter',-apple-system,'Noto Sans CJK JP','Noto Sans JP',sans-serif;-webkit-user-select:none;user-select:none}
+html,body{height:100%;overflow:hidden;background:#141417;color:#fff}
+body{display:flex;flex-direction:column}
+#top{height:42px;flex:0 0 auto;display:flex;align-items:center;padding:0 16px;gap:10px;background:linear-gradient(180deg,#333338,#2a2a30);box-shadow:inset 0 1px .6px rgba(255,255,255,.22);border-bottom:1px solid rgba(0,0,0,.6)}
+.lights{display:flex;gap:8px;width:270px}
+.light{width:12px;height:12px;border-radius:50%;cursor:pointer;position:relative;box-shadow:inset 0 -1px 1.2px rgba(0,0,0,.4),inset 0 1px 1px rgba(255,255,255,.55),0 .5px 1px rgba(0,0,0,.45)}
+.light::after{content:'';position:absolute;top:1.6px;left:2.6px;width:4px;height:3px;border-radius:50%;background:rgba(255,255,255,.85)}
+.r{background:radial-gradient(circle at 35% 28%,#FF9B91,#FF5F57 55%,#E0392F)}.y{background:radial-gradient(circle at 35% 28%,#FFE39A,#FEBC2E 55%,#E0960F)}.g{background:radial-gradient(circle at 35% 28%,#8CF2A6,#28C840 55%,#16A42F)}
+#ttl{flex:1;text-align:center;font-size:13px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tb{display:flex;gap:6px;width:270px;justify-content:flex-end}
+.ib{background:none;border:none;cursor:pointer;color:#fff;opacity:.85;display:flex;align-items:center;gap:6px;padding:4px 9px;border-radius:7px;font-size:12px;font-weight:600;white-space:nowrap}
+#band.no #mark{display:none}
+.ib:hover{opacity:1;background:rgba(255,255,255,.08)}.ib.on{opacity:1;background:rgba(255,255,255,.14)}.ib[hidden]{display:none}
+#band{flex:0 0 auto;display:none;align-items:center;gap:12px;padding:9px 16px;font-size:12.5px;border-bottom:1px solid rgba(0,0,0,.5)}
+#band.out{display:flex;background:linear-gradient(180deg,#1E3326,#18291F);color:#B9F3C9}
+#band.no{display:flex;background:linear-gradient(180deg,#3A1F22,#2E181A);color:#FFC2BD}
+#band b{font-weight:700;color:#fff}#band .why{color:inherit;opacity:.85}
+.shield{flex:0 0 auto;width:22px;height:22px}
+#body{flex:1;display:flex;min-height:0}
+#stage{flex:1;position:relative;overflow:auto;background:#0f0f12;display:flex;align-items:flex-start;justify-content:center;scrollbar-color:#7A5CFF #0f0f12}
+#stage.center{align-items:center}
+#img{max-width:calc(100% - 48px);max-height:calc(100% - 48px);margin:24px;box-shadow:0 12px 40px rgba(0,0,0,.6);border-radius:4px}
+#pages{display:flex;flex-direction:column;gap:18px;padding:24px}
+#pages canvas{display:block;background:#fff;box-shadow:0 10px 34px rgba(0,0,0,.55);border-radius:2px;max-width:100%}
+video{width:100%;height:100%;background:#000;object-fit:contain}
+#audio{width:min(560px,90%);padding:28px;border-radius:18px;background:linear-gradient(180deg,#26262c,#1c1c21);border:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;gap:16px;align-items:center}
+#audio .note{width:84px;height:84px;border-radius:20px;background:linear-gradient(135deg,#6E5BFF,#C2399E);display:flex;align-items:center;justify-content:center}
+#audio audio{width:100%}
+#text{width:min(860px,100%);margin:24px;padding:28px 32px;background:#1b1b20;border:1px solid rgba(255,255,255,.08);border-radius:12px;font:13px/1.75 'Noto Sans Mono','Noto Sans CJK JP',monospace;white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text;color:#E5E5EA}
+#refuse,#empty{margin:auto;max-width:520px;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center;padding:24px}
+#refuse h2,#empty h2{font-size:19px;font-weight:700}#refuse p,#empty p{color:#AEAEB2;font-size:13px;line-height:1.7}
+.btn{border:none;cursor:pointer;color:#fff;font-weight:600;font-size:13px;padding:9px 18px;border-radius:10px;background:linear-gradient(180deg,#8B6BFF,#C2399E);box-shadow:inset 0 1px .6px rgba(255,255,255,.35),0 3px 12px rgba(155,59,239,.35)}
+#side{width:300px;flex:0 0 auto;display:none;flex-direction:column;background:linear-gradient(180deg,#1e1e23,#18181c);border-left:1px solid rgba(0,0,0,.6)}
+#side.on{display:flex}#side h3{font-size:12px;font-weight:600;color:#98989D;padding:14px 16px 8px}
+#side pre{flex:1;overflow:auto;padding:0 16px 16px;font:12px/1.7 'Noto Sans CJK JP',sans-serif;white-space:pre-wrap;word-break:break-word;color:#E5E5EA;-webkit-user-select:text;user-select:text}
+#busy{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:#C7C7CC;font-size:13px;background:#0f0f12}
+#busy i{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#9B6BFF;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#busy i{animation:none}}
+#refuse{max-width:760px}
+#langs{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:10px}
+#langs button{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#D1D1D6;font-size:12px;font-weight:600;padding:5px 11px;border-radius:999px;cursor:pointer}
+#langs button:hover{background:rgba(255,255,255,.1)}
+#langs button[aria-pressed="true"]{background:linear-gradient(180deg,#8B6BFF,#C2399E);border-color:transparent;color:#fff}
+#arch{margin:24px auto;width:min(720px,100%);padding:0 24px}#arch h2{font-size:17px;font-weight:700;margin-bottom:6px}
+#archp{color:#AEAEB2;font-size:12.5px;margin-bottom:14px}#archl{list-style:none;display:flex;flex-direction:column;gap:6px}
+#archl li{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);font-size:13px}
+#archl li[tabindex]{cursor:pointer}#archl li[tabindex]:hover{background:rgba(255,255,255,.08)}
+#archl b{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;flex:0 0 auto}#archl b.ok{background:rgba(48,209,88,.18);color:#5BE07F}#archl b.no{background:rgba(255,69,58,.18);color:#FF7A70}
+[hidden]{display:none!important}
+</style></head><body>
+<div id="top">
+ <div class="lights"><div class="light r" data-c="close" role="button" aria-label="Close"></div><div class="light y" data-c="min" role="button" aria-label="Minimize"></div><div class="light g" data-c="max" role="button" aria-label="Maximize"></div></div>
+ <div id="ttl">ZENOS Viewer</div>
+ <div class="tb">
+  <button class="ib" id="btext" hidden title="Show the text">Text</button>
+  <button class="ib" id="bedit" hidden title="Make an editable copy">Edit a copy</button>
+  <button class="ib" id="bapp" hidden title="Open in its ZENOS app to edit">Open in app</button>
+  <button class="ib" id="bopen" title="Open a file (Ctrl+O)">Open…</button>
+ </div>
+</div>
+<div id="band" role="status"><svg class="shield" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.4-7.5 9.5-4.3-1.1-7.5-4.9-7.5-9.5V6z" stroke="currentColor" stroke-width="1.7"/><path id="mark" d="M8.5 12.2l2.4 2.4 4.6-4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+ <div><b id="bandt"></b> <span class="why" id="bandw"></span></div></div>
+<div id="body">
+ <div id="stage" class="center">
+  <div id="empty"><h2>ZENOS Viewer</h2><p>Opens pictures, PDFs, documents, sound, video and text in one place. A file from outside this PC is never opened as it came: ZENOS rebuilds it in a sealed sandbox first, or does not open it.</p><button class="btn" id="eopen">Open a file…</button></div>
+  <img id="img" alt="" hidden><div id="pages" hidden></div><video id="vid" controls hidden></video>
+  <div id="audio" hidden><div class="note"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 18V6l10-2v12" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="#fff"/><circle cx="16.5" cy="16" r="2.5" fill="#fff"/></svg></div><div id="aname" style="font-size:14px;font-weight:600"></div><audio id="aud" controls></audio></div>
+  <pre id="text" hidden></pre>
+  <div id="arch" hidden><h2>Files in this archive</h2><p id="archp"></p><ul id="archl"></ul></div>
+  <div id="refuse" hidden><svg width="54" height="54" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.4-7.5 9.5-4.3-1.1-7.5-4.9-7.5-9.5V6z" stroke="#FF7A70" stroke-width="1.6"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5" stroke="#FF7A70" stroke-width="1.8" stroke-linecap="round"/></svg><h2 id="rh">Not opened</h2><p id="rwhy"></p><div id="langs"></div></div>
+  <div id="busy"><i></i><span id="busyt">Rebuilding the file in the sandbox…</span></div>
+ </div>
+ <aside id="side"><h3>Text in this file (plain characters, can be selected and copied)</h3><pre id="stext"></pre></aside>
+</div>
+<script src="i18n.js"></script>
+<script type="module">
+const Z=window.zenos||{init:{},call:async()=>null},$=id=>document.getElementById(id);
+const views=['empty','img','pages','vid','audio','text','refuse','arch'];
+const show=id=>{for(const v of views)$(v).hidden=v!==id;$('stage').classList.toggle('center',id!=='pages'&&id!=='text');};
+let cur=null,pdfjs=null;
+document.querySelectorAll('.light').forEach(l=>l.onclick=()=>Z.call(l.dataset.c));
+$('top').addEventListener('mousedown',e=>{if(!e.target.closest('button,.light'))Z.call('drag');});
+async function pick(){const r=await Z.call('open',{title:'Open a file',multiple:false});if(r&&r.length)openFile(r[0].path);}
+$('bopen').onclick=$('eopen').onclick=pick;
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='o'){e.preventDefault();pick();}});
+function band(info){const b=$('band');b.className='';
+ if(info.how==='refuse'){b.className='no';$('bandt').textContent='Not opened.';$('bandw').textContent=info.outside?'This file came from outside this PC'+(info.origin?' ('+info.origin+')':'')+'.':'';return;}
+ if(info.outside){b.className='out';$('bandt').textContent='From outside this PC'+(info.origin?' · '+info.origin:'')+'.';$('bandw').textContent='You are seeing a copy ZENOS rebuilt in a sealed sandbox. The original was not opened. Links and QR codes in it are not followed.';}}
+async function openFile(path){
+ $('busy').style.display='flex';$('side').classList.remove('on');$('btext').classList.remove('on');
+ const info=await Z.call('inspect',{path});cur=info;
+ if(!info){$('busy').style.display='none';return;}
+ $('ttl').textContent=info.file.name;Z.call('title',{title:info.file.name+' — ZENOS Viewer'});band(info);
+ $('btext').hidden=!(info.how==='pdf');$('bedit').hidden=!(info.outside&&info.how==='pdf');
+ $('bapp').hidden=info.outside||!['image','pdf','video'].includes(info.how);
+ try{
+  $('rh').textContent='Not opened';
+  if(info.how==='refuse'){refuse(info.reason||{code:'failed'});}
+  else if(info.how==='edit'){await Z.call('open_in',{path});$('langs').replaceChildren();$('rh').textContent='Opened in ZENOS Office';$('rwhy').textContent='This document is a file of this PC, so it was handed to the editor as it is.';show('refuse');$('band').className='';}
+  else if(info.how==='image'){await load($('img'),info.file.url);show('img');}
+  else if(info.how==='video'){$('vid').src=info.file.url;show('vid');}
+  else if(info.how==='audio'){$('aname').textContent=info.file.name;$('aud').src=info.file.url;show('audio');}
+  else if(info.how==='text'){$('text').textContent=await Z.call('viewer_text',{path});show('text');}
+  else if(info.how==='pdf'){await pdf(info.file.url);show('pages');}
+  else if(info.how==='archive'){$('busyt').textContent='Rebuilding each file in the archive…';const r=await Z.call('archive',{path});
+   $('busyt').textContent='Rebuilding the file in the sandbox…';if(!r||r.error){refuse((r&&r.reason)||{code:'failed'});}else archive(r);}
+ }catch(e){refuse({code:'failed'});band({how:'refuse',outside:info.outside,origin:info.origin});}
+ $('busy').style.display='none';}
+// an archive from outside: what was rebuilt (opens on click) and what was not
+function archive(r){const ok=r.entries.filter(e=>e.ok).length;$('archp').textContent=ok+' of '+r.entries.length+
+ ' files were rebuilt into "'+r.path.split('/').pop()+'" in Documents. The archive itself was not opened on this PC.';
+ const ul=$('archl');ul.replaceChildren();
+ for(const e of r.entries){const li=document.createElement('li');const n=document.createElement('span');n.textContent=e.name;
+  const s=document.createElement('b');s.textContent=e.ok?'Rebuilt':'Not opened';s.className=e.ok?'ok':'no';li.append(n,s);
+  if(e.ok){li.tabIndex=0;li.onclick=()=>openFile(e.path);li.onkeydown=k=>{if(k.key==='Enter')openFile(e.path);};}
+  else li.title=(WHY[(e.reason||{}).code]||WHY.failed).en.replace('{a}',(e.reason||{}).a||'').replace('{b}',(e.reason||{}).b||'');
+  ul.append(li);}
+ show('arch');}
+// why a file was not opened: in English, with one button per major language that shows it in that language
+function refuse(r){const w=WHY[r.code]||WHY.failed,f=s=>s.replace('{a}',r.a||'').replace('{b}',r.b||''),box=$('langs');
+ const say=code=>{for(const el of [$('rh'),$('rwhy')]){el.lang=code;el.dir=code==='ar'?'rtl':'ltr';}
+  $('rh').textContent=NOTOPEN[code];$('rwhy').textContent=f(w[code]);
+  for(const b of box.children)b.setAttribute('aria-pressed',String(b.dataset.l===code));};
+ box.replaceChildren();
+ for(const [code,name] of LANGS){const b=document.createElement('button');b.type='button';b.dataset.l=code;b.lang=code;b.textContent=name;b.onclick=()=>say(code);box.append(b);}
+ say('en');show('refuse');}
+const load=(img,url)=>new Promise((ok,no)=>{img.onload=ok;img.onerror=()=>no(new Error('It could not be made safe, so it is not shown.'));img.src=url;});
+async function pdf(url){
+ if(!pdfjs){pdfjs=await import('../pdf/vendor/pdf.min.mjs');pdfjs.GlobalWorkerOptions.workerSrc=new URL('../pdf/vendor/pdf.worker.min.mjs',location.href).href;}
+ const b64=await Z.call('read',{path:cur.file.path});
+ if(!b64||typeof b64!=='string')throw new Error((b64&&b64.error)||'It could not be made safe, so it is not shown.');
+ const bin=atob(b64),bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+ const doc=await pdfjs.getDocument({data:bytes,isEvalSupported:false,enableXfa:false}).promise;
+ const box=$('pages');box.replaceChildren();const w=Math.min($('stage').clientWidth-48,980);
+ for(let i=1;i<=doc.numPages;i++){const pg=await doc.getPage(i);const v0=pg.getViewport({scale:1});const vp=pg.getViewport({scale:w/v0.width*devicePixelRatio});
+  const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;c.style.width=(vp.width/devicePixelRatio)+'px';box.append(c);
+  await pg.render({canvasContext:c.getContext('2d'),viewport:vp,annotationMode:0}).promise;}}
+$('btext').onclick=async()=>{const on=!$('side').classList.contains('on');$('side').classList.toggle('on',on);$('btext').classList.toggle('on',on);
+ if(on&&cur){$('stext').textContent='Reading…';const t=await Z.call('viewer_text',{path:cur.file.path});$('stext').textContent=t||'No text was found in this file.';}};
+$('bedit').onclick=async()=>{if(!cur)return;$('busyt').textContent='Making an editable copy…';$('busy').style.display='flex';
+ const r=await Z.call('edit_copy',{path:cur.file.path});$('busy').style.display='none';$('busyt').textContent='Rebuilding the file in the sandbox…';
+ if(r&&r.error){$('bandw').textContent='An editable copy could not be made: '+r.error;}
+ else if(r){$('bandw').textContent='An editable copy was saved as "'+r.name+'" in Documents and opened in ZENOS Office. It was made from the file\'s text, cell values or slide pictures only.';}};
+$('bapp').onclick=()=>{if(cur)Z.call('open_in',{path:cur.file.path});};
+if(Z.init.file)openFile(Z.init.file.path);else show('empty');
+</script></body></html>

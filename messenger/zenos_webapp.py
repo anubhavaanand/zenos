@@ -23,6 +23,9 @@ own = urlparse(url)
 
 dm = WebKit2.WebsiteDataManager(base_data_directory=os.path.join(base, "data"), base_cache_directory=os.path.join(base, "cache"))
 ctx = WebKit2.WebContext.new_with_website_data_manager(dm)
+ctx.set_sandbox_enabled(True)     # web processes in WebKit's sandbox (core/bin/zwebsandbox.py)
+if not ctx.get_sandbox_enabled():
+    sys.exit("WebKit's sandbox could not be turned on")
 view = WebKit2.WebView.new_with_context(ctx)
 s = view.get_settings()
 s.set_enable_developer_extras(False)
