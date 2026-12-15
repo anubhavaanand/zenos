@@ -560,6 +560,8 @@ class ViewerDecides(unittest.TestCase):
         self.assertEqual(d("note.txt", "hello\u202e".encode()), "text")
         self.assertEqual(zdisarm.origin(os.path.join(self.home, "Downloads", "a.png"), self.home), "in Downloads")
 
+    @unittest.skipUnless(shutil.which("ffmpeg") and __import__("importlib.util").util.find_spec("PIL"),
+                         "ffmpeg and Pillow decode the pictures in it")
     def test_an_outside_zip_is_opened_file_by_file(self):
         import zipfile
         p = os.path.join(self.home, "Downloads", "pack.zip")
