@@ -108,6 +108,25 @@ class CleanCopyService(unittest.TestCase):
         self.assertTrue(any(n.endswith(".png") for n in names))
         self.assertEqual([e["name"] for e in left], ["cat.gif"])
 
+    def test_a_word_file_is_rebuilt_as_a_document_not_unpacked_as_a_zip(self):
+        doc = os.path.join(tempfile.mkdtemp(prefix="zcc-test-"), "a.docx")
+        pack = os.path.join(os.path.dirname(doc), "a.zip")
+        with open(doc, "wb") as f:
+            f.write(zdisarm.docx_bytes(["hello"]))
+        with zipfile.ZipFile(pack, "w") as z:
+            z.writestr("a.png", b"x")
+        try:
+            self.assertTrue(zenos_cleancopy._is_document(doc))
+            self.assertFalse(zenos_cleancopy._is_document(pack))
+            seen = []
+            fake = lambda src, out_dir, name=None: seen.append(src) or {"path": os.path.join(out_dir, "a.pdf")}
+            with mock.patch.object(zdisarm, "disarm", fake), \
+                    mock.patch.object(zenos_cleancopy, "_clean_zip", side_effect=AssertionError("unpacked")):
+                r = zenos_cleancopy.clean(doc, os.path.dirname(doc), "a.docx")
+            self.assertEqual((seen, r["name"]), ([doc], "a.pdf"))
+        finally:
+            shutil.rmtree(os.path.dirname(doc))
+
 
 if __name__ == "__main__":
     unittest.main()

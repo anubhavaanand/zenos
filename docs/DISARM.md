@@ -84,13 +84,24 @@ The same rebuilding runs as a small service for servers, mail and messaging gate
 thumbnailer or the phones they are delivered to read them. Phones cannot run Clean Copy themselves (iOS and Android
 decide how a file is read on the phone); a gateway in front of them can make sure only rebuilt copies reach them.
 
+On Debian or Ubuntu, install the package from the release page:
+
+    sudo apt install ./zenos-cleancopy_<version>_all.deb
+
+It adds a system user `zenos-cleancopy`, makes a token in `/etc/zenos/cleancopy.token` (readable by that user only)
+and starts `zenos-cleancopy.service` on 127.0.0.1:8743. To serve other machines, give it a certificate in
+`/etc/zenos/cleancopy.env` (`HOST=0.0.0.0`, `CERT_ARGS=--cert /etc/zenos/cleancopy.crt --key /etc/zenos/cleancopy.key`)
+and `sudo systemctl restart zenos-cleancopy`. Install `runsc` (gVisor) as well, so decoders run in their own kernel;
+without it they run under bubblewrap. To run it by hand instead:
+
     zenos_cleancopy.py --new-token /etc/zenos/cleancopy.token
     zenos_cleancopy.py serve --token-file /etc/zenos/cleancopy.token --host 0.0.0.0 --cert C --key K
     curl -H "Authorization: Bearer $TOKEN" --data-binary @report.pdf \
          "https://cleancopy.example:8743/v1/clean?name=report.pdf" -o report.clean.pdf
 
 One file per request. The answer is the rebuilt copy (200), or a refusal with its reason (422) and nothing passed on.
-A ZIP comes back as a new ZIP of rebuilt files with `clean-copy.json` listing what was left out. `&edit=1` asks for an
+A Word, Excel or PowerPoint file comes back as page pictures in a PDF. A ZIP comes back as a new ZIP of rebuilt files
+with `clean-copy.json` listing what was left out. `&edit=1` asks for an
 editable Word, Excel or PowerPoint file instead of page pictures. Without `--cert` the service listens on 127.0.0.1
 only; with it, TLS 1.3 with X25519MLKEM768. The upload is kept in a private temporary folder and removed when the answer
 is sent; the log holds one line per request with the file's SHA-256, size, kind, result and time, never its content.
@@ -159,6 +170,7 @@ This set-up is described here; ZENOS does not yet ship the transfer and the seco
 ## Files
 
 - `system/sbin/zenos_cleancopy.py`: Clean Copy for servers; `tests/test_cleancopy.py`.
+- `packaging/build-cleancopy-deb.sh`, `packaging/cleancopy/`: its Debian package and service.
 - `system/lib/zdisarm.py`: the format check, the cages' jobs, the checks of what comes out, the writers, `decide()`.
 - `system/lib/zsandbox.py`: bubblewrap and gVisor (`vm=True`).
 - `system/lib/zverify.py`: decoders against their packages.

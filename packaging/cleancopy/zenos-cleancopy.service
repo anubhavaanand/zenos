@@ -1,0 +1,35 @@
+[Unit]
+Description=ZENOS Clean Copy (files from outside, rebuilt in a sandbox before anything else reads them)
+Documentation=file:///usr/share/doc/zenos-cleancopy/DISARM.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zenos-cleancopy
+Group=zenos-cleancopy
+EnvironmentFile=/etc/zenos/cleancopy.env
+Environment=HOME=/var/lib/zenos-cleancopy
+# CERT_ARGS is empty (127.0.0.1 only) or "--cert FILE --key FILE" (see /etc/zenos/cleancopy.env)
+ExecStart=/usr/bin/python3 -I /usr/share/zenos-cleancopy/zenos_cleancopy.py serve --token-file /etc/zenos/cleancopy.token --host ${HOST} --port ${PORT} --jobs ${JOBS} $CERT_ARGS
+Restart=on-failure
+RestartSec=5
+UMask=0077
+# The sandbox (bubblewrap or gVisor) needs user namespaces, so namespaces are not restricted here; everything
+# else is: no new privileges, no capabilities, a read-only system, a private /tmp.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/zenos-cleancopy
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

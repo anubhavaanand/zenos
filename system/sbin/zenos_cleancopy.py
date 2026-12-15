@@ -50,7 +50,7 @@ def clean(src, out_dir, name, edit=False):
     n = safe_name(name)
     if edit:
         r = zdisarm.disarm_for_editing(src, out_dir, name=n)
-    elif zdisarm.sniff_file(src) == "zip":
+    elif zdisarm.sniff_file(src) == "zip" and not _is_document(src):
         r = _clean_zip(src, out_dir, n)
     elif zdisarm.sniff_file(src) is None and n.lower().endswith(zdisarm.TEXT_EXT):
         r = zdisarm.disarm_text(src, out_dir, name=n)
@@ -61,6 +61,14 @@ def clean(src, out_dir, name, edit=False):
     stem = os.path.splitext(n)[0]
     r["name"] = stem + os.path.splitext(r["path"])[1]
     return r
+
+
+def _is_document(src):
+    """True for a Word, Excel, PowerPoint or OpenDocument file, which is a zip inside but is rebuilt as a document"""
+    try:
+        return zdisarm.office_kind(src, "zip", set()) in zdisarm.WORD_KINDS + zdisarm.SHEET_KINDS + zdisarm.SLIDE_KINDS
+    except zdisarm.Refused:
+        return False
 
 
 def _clean_zip(src, out_dir, name):
