@@ -6,7 +6,7 @@ Architecture: amd64
 Installed-Size: @SIZE@
 Maintainer: The ZENOS Authors <zenos-authors@users.noreply.invalid>
 Depends: python3 (>= 3.11), ffmpeg, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, gir1.2-gstreamer-1.0,
- gstreamer1.0-plugins-base (>= 1.26.2-1+deb13u3), gstreamer1.0-plugins-good (>= 1.26.2-1+deb13u3), gstreamer1.0-plugins-bad, gstreamer1.0-libav,
+ gstreamer1.0-plugins-base (>= 1.26.2-1+deb13u3), gstreamer1.0-plugins-good (>= 1.26.2-1+deb13u3), gstreamer1.0-plugins-bad (>= 1.26.2-3+deb13u4), gstreamer1.0-libav,
  python3-cryptography, python3-numpy, python3-opencv, python3-fonttools, python3-tk,
  nodejs (>= 24.24.0), kdialog, kde-cli-tools, inotify-tools, bubblewrap, xdg-dbus-proxy, xdg-user-dirs, xdotool, x11-utils, iptables, pulseaudio-utils, unattended-upgrades,
  plasma-desktop, plasma-workspace, kwin-x11, fcitx5, fcitx5-anthy, fonts-inter, fonts-morisawa-bizud-gothic, bpftrace, tpm2-tools,

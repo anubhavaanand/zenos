@@ -224,6 +224,14 @@ check passwd      1:4.17.4-2+deb13u1     DSA-6661-1
 check login.defs  1:4.17.4-2+deb13u1     DSA-6661-1
 check uidmap      1:4.17.4-2+deb13u1     DSA-6661-1
 check libsubid5   1:4.17.4-2+deb13u1     DSA-6661-1
+check passwd      1:4.17.5-0+deb13u1     DSA-6714-1
+check login.defs  1:4.17.5-0+deb13u1     DSA-6714-1
+check uidmap      1:4.17.5-0+deb13u1     DSA-6714-1
+check libsubid5   1:4.17.5-0+deb13u1     DSA-6714-1
+check wpasupplicant 2:2.10-24+deb13u2    DSA-6715-1
+check libheif1    1.23.7-2~deb13u1       DSA-6706-1
+check gstreamer1.0-plugins-bad 1.26.2-3+deb13u4 DSA-6713-1
+check libgstreamer-plugins-bad1.0-0 1.26.2-3+deb13u4 DSA-6713-1
 EOF
 chmod +x config/hooks/live/0990-zenos-min-versions.hook.chroot
 
