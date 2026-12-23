@@ -233,6 +233,11 @@ check libheif1    1.23.7-2~deb13u1       DSA-6706-1
 check gstreamer1.0-plugins-bad 1.26.2-3+deb13u4 DSA-6713-1
 check libgstreamer-plugins-bad1.0-0 1.26.2-3+deb13u4 DSA-6713-1
 check linux-image-amd64 6.12.122-1       DSA-6716-1
+check gstreamer1.0-plugins-base 1.26.2-1+deb13u3 DSA-6708-1
+check gstreamer1.0-plugins-good 1.26.2-1+deb13u3 DSA-6709-1
+check sudo        1.9.16p2-3+deb13u8     DSA-6727-1
+check libwebkit2gtk-4.1-0 2.54.5-1~deb13u1 DSA-6728-1
+check libjavascriptcoregtk-4.1-0 2.54.5-1~deb13u1 DSA-6728-1
 EOF
 chmod +x config/hooks/live/0990-zenos-min-versions.hook.chroot
 
