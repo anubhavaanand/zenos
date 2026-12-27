@@ -207,13 +207,14 @@ def ensure_out_chain():
         sh("iptables", "-I", "OUTPUT", "1", "-j", "ZENOS_OUT")
 
 
-def reflex_egress(pid, dst, port, nbytes, comm, t_first, t_trig, t_done):
+def reflex_egress(pid, dst, port, nbytes, comm, t_first, t_trig):
     sh("iptables", "-I", "ZENOS_OUT", "1", "-d", dst, "-j", "DROP")
     try:
         os.kill(pid, signal.SIGSTOP)
     except Exception:
         pass
     sh("ss", "-K", "dst", dst)               # tear down sockets already open to it
+    t_done = window_time()
     inc = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "type": "egress", "dst": dst, "port": port,
            "comm": comm, "proc": proc_info(pid), "bytes_seen": nbytes,
            "detect_ms": round((t_trig - t_first) * 1000, 1), "contain_ms": round((t_done - t_trig) * 1000, 1),
@@ -655,7 +656,7 @@ def main():
         # cut exactly when an unapproved destination reaches the threshold within the window
         if egress.send("%d %s" % (pid, ip), ip, allowed(ip), int(t * 1000), size):
             blocked.add(ip)
-            reflex_egress(pid, ip, port, sent.pop(k, 0), comm, first_seen.get(k, t), t, window_time())
+            reflex_egress(pid, ip, port, sent.pop(k, 0), comm, first_seen.get(k, t), t)
 
 
 if __name__ == "__main__":

@@ -121,14 +121,55 @@ class Egress(unittest.TestCase):
         e.args[0] = "/nonexistent/zenos-decide"
         self.assertTrue(e.send("1 a", "a", False, 0, 1))
 
-    def test_window_clock_is_monotonic(self):
-        """#58: the times the sentinel feeds to the egress window must never decrease — prune_prune (Egress.lean)
-        holds only under that hypothesis, and wall-clock time can jump (NTP step, manual change, resume)."""
+    def test_times_sent_to_egress_never_decrease(self):
+        """#58: the times main() sends to EgressStream.send must never decrease even when the wall clock jumps
+        backwards (NTP step, manual change, resume) — prune_prune (Egress.lean) needs t ≤ t'."""
+        import importlib, types
         sys.path.insert(0, os.path.join(HERE, "../system/sbin"))
         import zenos_netsentinel as ns
-        t = [ns.window_time() for _ in range(1000)]
-        self.assertEqual(t, sorted(t))                                  # never decreases
-        self.assertLess(abs(ns.window_time() - time.monotonic()), 5)    # it is the monotonic clock, not the wall clock
+        importlib.reload(ns)
+        sent = []
+        lines = ["S 4242 203.0.113.9 443 100 curl\n"] * 6
+        notes = iter([2000.0, 1999.0, 500.0, 100.0, 1.0, 900.0])
+
+        class FakeEgress:
+            def __init__(self, *a): pass
+            def send(self, key, dst, allowed, t_ms, size):
+                sent.append(t_ms)
+                return False
+
+        class FakeTime:
+            strftime = staticmethod(time.strftime)
+            ticks = 1000.0
+            def time(self): return next(notes, 0.0)
+            def monotonic(self):
+                FakeTime.ticks += 0.5
+                return FakeTime.ticks
+
+        class FakeThread:
+            def __init__(self, *a, **k): pass
+            def start(self): pass
+
+        class FakeProc:
+            def __init__(self, *a, **k): self.stdout = iter(lines)
+
+        saved = (ns.ztls, ns.ensure_out_chain, ns.subprocess, ns.zdecide, ns.threading, ns.time,
+                 ns.log, ns.system_check)
+        ns.ztls = types.SimpleNamespace(ensure=lambda: None)
+        ns.ensure_out_chain = lambda: None
+        ns.subprocess = types.SimpleNamespace(Popen=FakeProc, PIPE=-1, DEVNULL=-3)
+        ns.zdecide = types.SimpleNamespace(EgressStream=FakeEgress)
+        ns.threading = types.SimpleNamespace(Thread=FakeThread)
+        ns.time = FakeTime()
+        ns.log = lambda rec: None
+        ns.system_check = lambda *a: False
+        try:
+            ns.main()
+        finally:
+            ns.ztls, ns.ensure_out_chain, ns.subprocess, ns.zdecide, ns.threading, ns.time, \
+                ns.log, ns.system_check = saved
+        self.assertEqual(len(sent), 6)
+        self.assertEqual(sent, sorted(sent))
 
 
 if __name__ == "__main__":
