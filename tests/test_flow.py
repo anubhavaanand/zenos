@@ -121,6 +121,15 @@ class Egress(unittest.TestCase):
         e.args[0] = "/nonexistent/zenos-decide"
         self.assertTrue(e.send("1 a", "a", False, 0, 1))
 
+    def test_window_clock_is_monotonic(self):
+        """#58: the times the sentinel feeds to the egress window must never decrease — prune_prune (Egress.lean)
+        holds only under that hypothesis, and wall-clock time can jump (NTP step, manual change, resume)."""
+        sys.path.insert(0, os.path.join(HERE, "../system/sbin"))
+        import zenos_netsentinel as ns
+        t = [ns.window_time() for _ in range(1000)]
+        self.assertEqual(t, sorted(t))                                  # never decreases
+        self.assertLess(abs(ns.window_time() - time.monotonic()), 5)    # it is the monotonic clock, not the wall clock
+
 
 if __name__ == "__main__":
     unittest.main()
